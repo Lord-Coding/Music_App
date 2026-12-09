@@ -62,6 +62,25 @@ Le profil `development` nécessite un Development Client et s’utilise avec Met
 
 La lecture en arrière-plan, les notifications et les permissions doivent être vérifiées sur un véritable appareil Android ; la configuration seule ne garantit pas leur bon fonctionnement.
 
+## Mises à jour OTA
+
+Expo Updates est configuré pour vérifier les mises à jour au lancement. Les builds `preview` et `production` utilisent chacun leur canal EAS correspondant. Une mise à jour OTA ne remplace que le JavaScript et les assets : les changements de code natif, de dépendances natives ou de permissions nécessitent un nouveau build.
+
+Créer et installer un nouveau build `preview` (les APK déjà installés ne contiennent pas Expo Updates) :
+
+```bash
+npx eas-cli@latest build --platform android --profile preview
+```
+
+Publier ensuite sur le canal de test ou de production :
+
+```bash
+npx eas-cli@latest update --channel preview --message "Description de la mise à jour" --environment preview
+npx eas-cli@latest update --channel production --message "Description de la mise à jour" --environment production
+```
+
+Les variables d’environnement EAS du canal correspondant sont utilisées à la publication. Pour vérifier l’OTA sur un APK `preview`, forcez l’arrêt de l’application puis ouvrez-la ; si la mise à jour vient d’être téléchargée, elle s’appliquera au redémarrage suivant.
+
 ## Vérifications
 
 ```bash
