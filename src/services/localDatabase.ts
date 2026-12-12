@@ -15,7 +15,17 @@ type PlaylistTrackRow = PlaylistRow & {
 };
 
 let databasePromise: Promise<SQLite.SQLiteDatabase> | null = null;
+let writeQueue: Promise<void> = Promise.resolve();
 const SCHEMA_VERSION = 1;
+
+function serializeWrite<T>(operation: () => Promise<T>): Promise<T> {
+  const result = writeQueue.then(operation, operation);
+  writeQueue = result.then(
+    () => undefined,
+    () => undefined,
+  );
+  return result;
+}
 
 function getDatabase() {
   if (!databasePromise) {
@@ -161,108 +171,117 @@ export async function loadLocalMusic() {
 
 export async function saveLibraryTracks(tracks: Track[]) {
   const database = await getDatabase();
-  await database.withExclusiveTransactionAsync(async (transaction) => {
-    await transaction.execAsync(
-      "CREATE TEMP TABLE IF NOT EXISTS current_library_ids (id TEXT PRIMARY KEY NOT NULL); DELETE FROM current_library_ids;",
-    );
-    for (const track of tracks) {
-      if (!track.uri) continue;
+  await serializeWrite(() =>
+    database.withExclusiveTransactionAsync(async (transaction) => {
       await transaction.runAsync(
-        `INSERT INTO tracks (id, title, artist, album, cover, duration, duration_seconds, uri)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT(id) DO UPDATE SET
-           title = excluded.title,
-           artist = excluded.artist,
-           album = excluded.album,
-           cover = excluded.cover,
-           duration = excluded.duration,
-           duration_seconds = excluded.duration_seconds,
-           uri = excluded.uri`,
-        track.id,
-        track.title,
-        track.artist,
-        track.album,
-        track.cover,
-        track.duration,
-        track.durationSeconds ?? 0,
-        track.uri,
+        "CREATE TEMP TABLE IF NOT EXISTS current_library_ids (id TEXT PRIMARY KEY NOT NULL)",
       );
-      await transaction.runAsync(
-        "INSERT INTO current_library_ids (id) VALUES (?)",
-        track.id,
+      await transaction.runAsync("DELETE FROM current_library_ids");
+      for (const track of tracks) {
+        const uri = track.uri;
+        if (!uri) continue;
+        await transaction.runAsync(
+          `INSERT INTO tracks (id, title, artist, album, cover, duration, duration_seconds, uri)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET
+             title = excluded.title,
+             artist = excluded.artist,
+             album = excluded.album,
+             cover = excluded.cover,
+             duration = excluded.duration,
+             duration_seconds = excluded.duration_seconds,
+             uri = excluded.uri`,
+          track.id,
+          track.title,
+          track.artist,
+          track.album,
+          track.cover,
+          track.duration,
+          track.durationSeconds ?? 0,
+          uri,
+        );
+        await transaction.runAsync(
+          "INSERT INTO current_library_ids (id) VALUES (?)",
+          track.id,
+        );
+      }
+      await transaction.execAsync(
+        "DELETE FROM favorites WHERE track_id NOT IN (SELECT id FROM current_library_ids); DELETE FROM playlist_tracks WHERE track_id NOT IN (SELECT id FROM current_library_ids);",
       );
-    }
-    await transaction.execAsync(
-      "DELETE FROM favorites WHERE track_id NOT IN (SELECT id FROM current_library_ids); DELETE FROM playlist_tracks WHERE track_id NOT IN (SELECT id FROM current_library_ids);",
-    );
-    await transaction.execAsync(
-      "DELETE FROM tracks WHERE id NOT IN (SELECT id FROM current_library_ids);",
-    );
-  });
+      await transaction.execAsync(
+        "DELETE FROM tracks WHERE id NOT IN (SELECT id FROM current_library_ids);",
+      );
+    }),
+  );
 }
 
 export async function saveTrack(track: Track) {
-  if (!track.uri) return;
+  const uri = track.uri;
+  if (!uri) return;
   const database = await getDatabase();
-  await database.runAsync(
-    `INSERT INTO tracks (id, title, artist, album, cover, duration, duration_seconds, uri)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT(id) DO UPDATE SET
-       title = excluded.title,
-       artist = excluded.artist,
-       album = excluded.album,
-       cover = excluded.cover,
-       duration = excluded.duration,
-       duration_seconds = excluded.duration_seconds,
-       uri = excluded.uri`,
-    track.id,
-    track.title,
-    track.artist,
-    track.album,
-    track.cover,
-    track.duration,
-    track.durationSeconds ?? 0,
-    track.uri,
+  await serializeWrite(() =>
+    database.runAsync(
+      `INSERT INTO tracks (id, title, artist, album, cover, duration, duration_seconds, uri)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET
+         title = excluded.title,
+         artist = excluded.artist,
+         album = excluded.album,
+         cover = excluded.cover,
+         duration = excluded.duration,
+         duration_seconds = excluded.duration_seconds,
+         uri = excluded.uri`,
+      track.id,
+      track.title,
+      track.artist,
+      track.album,
+      track.cover,
+      track.duration,
+      track.durationSeconds ?? 0,
+      uri,
+    ),
   );
 }
 
 export async function setTrackFavorite(track: Track, isFavorite: boolean) {
   const database = await getDatabase();
-  await database.withExclusiveTransactionAsync(async (transaction) => {
-    if (track.uri) {
-      await transaction.runAsync(
-        `INSERT INTO tracks (id, title, artist, album, cover, duration, duration_seconds, uri)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT(id) DO UPDATE SET
-           title = excluded.title, artist = excluded.artist, album = excluded.album,
-           cover = excluded.cover, duration = excluded.duration,
-           duration_seconds = excluded.duration_seconds, uri = excluded.uri`,
-        track.id,
-        track.title,
-        track.artist,
-        track.album,
-        track.cover,
-        track.duration,
-        track.durationSeconds ?? 0,
-        track.uri,
-      );
-    }
-    if (isFavorite) {
-      if (!track.uri) {
-        const storedTrack = await transaction.getFirstAsync<{ id: string }>(
-          "SELECT id FROM tracks WHERE id = ?",
+  await serializeWrite(() =>
+    database.withExclusiveTransactionAsync(async (transaction) => {
+      if (track.uri) {
+        await transaction.runAsync(
+          `INSERT INTO tracks (id, title, artist, album, cover, duration, duration_seconds, uri)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET
+             title = excluded.title, artist = excluded.artist, album = excluded.album,
+             cover = excluded.cover, duration = excluded.duration,
+             duration_seconds = excluded.duration_seconds, uri = excluded.uri`,
+          track.id,
+          track.title,
+          track.artist,
+          track.album,
+          track.cover,
+          track.duration,
+          track.durationSeconds ?? 0,
+          track.uri,
+        );
+      }
+      if (isFavorite) {
+        if (!track.uri) {
+          const storedTrack = await transaction.getFirstAsync<{ id: string }>(
+            "SELECT id FROM tracks WHERE id = ?",
+            track.id,
+          );
+          if (!storedTrack) throw new Error("Ce morceau n’existe plus dans la bibliothèque locale.");
+        }
+        await transaction.runAsync(
+          "INSERT OR IGNORE INTO favorites (track_id) VALUES (?)",
           track.id,
         );
-        if (!storedTrack) throw new Error("Ce morceau n’existe plus dans la bibliothèque locale.");
+      } else {
+        await transaction.runAsync("DELETE FROM favorites WHERE track_id = ?", track.id);
       }
-      await transaction.runAsync(
-        "INSERT OR IGNORE INTO favorites (track_id) VALUES (?)",
-        track.id,
-      );
-    } else {
-      await transaction.runAsync("DELETE FROM favorites WHERE track_id = ?", track.id);
-    }
-  });
+    }),
+  );
 }
 
 export async function createPlaylist(title: string, description = "") {
@@ -270,12 +289,14 @@ export async function createPlaylist(title: string, description = "") {
   if (!normalizedTitle) throw new Error("Le nom de la playlist ne peut pas être vide.");
   const id = playlistId();
   const database = await getDatabase();
-  await database.runAsync(
-    "INSERT INTO playlists (id, title, description, updated_at) VALUES (?, ?, ?, ?)",
-    id,
-    normalizedTitle,
-    description.trim(),
-    new Date().toISOString(),
+  await serializeWrite(() =>
+    database.runAsync(
+      "INSERT INTO playlists (id, title, description, updated_at) VALUES (?, ?, ?, ?)",
+      id,
+      normalizedTitle,
+      description.trim(),
+      new Date().toISOString(),
+    ),
   );
   return id;
 }
@@ -288,51 +309,57 @@ export async function updatePlaylist(
   const normalizedTitle = title.trim();
   if (!normalizedTitle) throw new Error("Le nom de la playlist ne peut pas être vide.");
   const database = await getDatabase();
-  const result = await database.runAsync(
-    "UPDATE playlists SET title = ?, description = ?, updated_at = ? WHERE id = ?",
-    normalizedTitle,
-    description.trim(),
-    new Date().toISOString(),
-    id,
-  );
-  if (result.changes === 0) throw new Error("Cette playlist n’existe plus.");
+  await serializeWrite(async () => {
+    const result = await database.runAsync(
+      "UPDATE playlists SET title = ?, description = ?, updated_at = ? WHERE id = ?",
+      normalizedTitle,
+      description.trim(),
+      new Date().toISOString(),
+      id,
+    );
+    if (result.changes === 0) throw new Error("Cette playlist n’existe plus.");
+  });
 }
 
 export async function deletePlaylist(id: string) {
   const database = await getDatabase();
-  await database.withExclusiveTransactionAsync(async (transaction) => {
-    const result = await transaction.runAsync("DELETE FROM playlists WHERE id = ?", id);
-    if (result.changes === 0) throw new Error("Cette playlist n’existe plus.");
-    await transaction.runAsync("DELETE FROM playlist_tracks WHERE playlist_id = ?", id);
-  });
+  await serializeWrite(() =>
+    database.withExclusiveTransactionAsync(async (transaction) => {
+      const result = await transaction.runAsync("DELETE FROM playlists WHERE id = ?", id);
+      if (result.changes === 0) throw new Error("Cette playlist n’existe plus.");
+      await transaction.runAsync("DELETE FROM playlist_tracks WHERE playlist_id = ?", id);
+    }),
+  );
 }
 
 export async function setPlaylistTrackOrder(playlistId: string, trackIds: string[]) {
   const database = await getDatabase();
   const uniqueTrackIds = Array.from(new Set(trackIds));
-  await database.withExclusiveTransactionAsync(async (transaction) => {
-    const result = await transaction.runAsync(
-      "UPDATE playlists SET updated_at = ? WHERE id = ?",
-      new Date().toISOString(),
-      playlistId,
-    );
-    if (result.changes === 0) throw new Error("Cette playlist n’existe plus.");
-    await transaction.runAsync(
-      "DELETE FROM playlist_tracks WHERE playlist_id = ?",
-      playlistId,
-    );
-    for (const [position, trackId] of uniqueTrackIds.entries()) {
-      const track = await transaction.getFirstAsync<{ id: string }>(
-        "SELECT id FROM tracks WHERE id = ?",
-        trackId,
-      );
-      if (!track) throw new Error("Un morceau de cette playlist n’est plus disponible.");
-      await transaction.runAsync(
-        "INSERT INTO playlist_tracks (playlist_id, track_id, position) VALUES (?, ?, ?)",
+  await serializeWrite(() =>
+    database.withExclusiveTransactionAsync(async (transaction) => {
+      const result = await transaction.runAsync(
+        "UPDATE playlists SET updated_at = ? WHERE id = ?",
+        new Date().toISOString(),
         playlistId,
-        trackId,
-        position,
       );
-    }
-  });
+      if (result.changes === 0) throw new Error("Cette playlist n’existe plus.");
+      await transaction.runAsync(
+        "DELETE FROM playlist_tracks WHERE playlist_id = ?",
+        playlistId,
+      );
+      for (const [position, trackId] of uniqueTrackIds.entries()) {
+        const track = await transaction.getFirstAsync<{ id: string }>(
+          "SELECT id FROM tracks WHERE id = ?",
+          trackId,
+        );
+        if (!track) throw new Error("Un morceau de cette playlist n’est plus disponible.");
+        await transaction.runAsync(
+          "INSERT INTO playlist_tracks (playlist_id, track_id, position) VALUES (?, ?, ?)",
+          playlistId,
+          trackId,
+          position,
+        );
+      }
+    }),
+  );
 }

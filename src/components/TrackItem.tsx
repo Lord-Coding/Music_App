@@ -14,8 +14,6 @@ interface Props {
 
 export default function TrackItem({ track, onPress, onMore }: Props) {
     const theme = useTheme()
-    const { favoriteTrackIds, toggleFavorite } = usePlayer()
-    const isFavorite = favoriteTrackIds.includes(track.id)
 
     return (
         <Pressable 
@@ -36,22 +34,6 @@ export default function TrackItem({ track, onPress, onMore }: Props) {
                 <Text numberOfLines={1} style={[styles.title, {color: theme.text}]}>{track.title}</Text>
                 <Text numberOfLines={1} style={[styles.subtitle, {color: theme.textSecondary}]}>{track.artist} • {track.album}</Text>
             </View>
-
-            <Pressable
-                onPress={() => toggleFavorite(track.id)}
-                hitSlop={8}
-                accessibilityRole="button"
-                accessibilityLabel={isFavorite ? "Retirer des favoris" : "Ajouter aux favoris"}
-                accessibilityState={{ selected: isFavorite }}
-            >
-                <Heart
-                    size={17}
-                    color={isFavorite ? theme.primary : theme.textSecondary}
-                    fill={isFavorite ? theme.primary : "transparent"}
-                />
-            </Pressable>
-
-            <Text style={[styles.duration, {color: theme.textSecondary}]}>{track.duration}</Text>
 
             <Pressable 
                 onPress={() => onMore(track)}

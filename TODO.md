@@ -20,15 +20,7 @@ Pas de compte, backend, synchronisation cloud ni partage pour la V1. Privilégie
 
 ## Ordre de traitement recommandé
 
-### 1. Stabiliser le périmètre et la configuration
-
-- [x] Confirmer que la V1 cible Android et la musique locale hors ligne.
-- [x] Confirmer les formats attendus et le comportement prévu sans permission ou sans morceau ; la compatibilité effective dépend du décodeur Android.
-- [x] Confirmer l’identifiant Android définitif (`com.lordsama.lordwave`), le slug (`LordWave`) et le scheme (`lordwave`).
-- [x] Vérifier nom, icônes, écran de démarrage, permissions, plugins Expo et profils EAS.
-- [x] Exécuter `npx tsc --noEmit` (réussi).
-- [x] Exécuter `npx expo-doctor` (vérification de schéma interrompue par une erreur réseau vers l’API Expo) et corriger les problèmes bloquants éventuels.
-- [x] Vérifier la séparation routes (`src/app`), écrans (`src/features`), composants, services, contexte/données et navigation ; types et styles communs sont regroupés dans `src/constants`.
+### 1. Stabiliser le périmètre et la configuration ✅
 
 ### 2. Implémenter l’accès réel à la musique — prochaine grande étape
 
@@ -41,12 +33,6 @@ Pas de compte, backend, synchronisation cloud ni partage pour la V1. Privilégie
 - [ ] Tester avec une grande bibliothèque ; prévoir l’actualisation, la détection des ajouts et suppressions et éviter les rescans complets inutiles.
 - [x] Extraire et mettre en cache la pochette intégrée quand elle existe ; conserver le visuel local de remplacement sans réseau lorsqu’elle manque.
 
-**Travail réalisé :** l’écran Bibliothèque demande l’autorisation audio Android à la première utilisation, explique son usage, propose les réglages après un refus définitif et actualise la permission au retour dans l’application. Il interroge `expo-media-library` avec la permission granulaire `audio` et les assets identifiés `MediaType.AUDIO`, par pages de 200, puis déduplique par identifiant ; il n’applique pas de liste d’extensions restrictive. `react-native-audio-metadata` enrichit ensuite titre, artiste, album, durée et pochette intégrée en arrière-plan, avec des valeurs de remplacement si nécessaire. Les URI `file://` permettent aussi de grouper les fichiers par dossier ; les URI `content://` sans chemin exploitable restent dans les autres catégories. Les données et pochettes disponibles sont utilisables hors ligne. L’API utilisée est documentée pour le SDK Expo 58 ; les formats réellement indexés et décodables restent à valider sur téléphone.
-
-**Formats :** MP4 est un conteneur, pas un codec audio. Media3/ExoPlayer documente MP3, MP4, FLAC et d’autres conteneurs, mais le décodage des pistes audio dépend aussi du codec et parfois de l’appareil. Ne pas promettre « tous les formats » sans matrice de tests réelle ; un fichier indexé mais illisible doit produire une erreur explicite.
-
-**Validation :** les vrais morceaux accessibles sur le téléphone apparaissent sans connexion Internet, y compris avec métadonnées incomplètes, refus de permission ou bibliothèque vide.
-
 ### 3. Construire et valider le moteur de lecture
 
 - [x] Centraliser la lecture audio dans un service et un état partagés.
@@ -57,10 +43,6 @@ Pas de compte, backend, synchronisation cloud ni partage pour la V1. Privilégie
 - [x] Ajouter lecture aléatoire et répétition si elles sont retenues pour la V1.
 - [ ] Tester les formats courants et les interruptions audio, appels et branchements/débranchements d’écouteurs.
 
-**Travail réalisé :** le contexte partagé utilise Expo Audio pour charger et lire l’URI du morceau choisi, reflète le temps et la durée du lecteur natif, applique le volume et gère la pause, la reprise, la recherche temporelle, la file, précédent/suivant, le mélange et la répétition à la fin. Les fichiers locaux disparus sont refusés avant le démarrage ; les erreurs de lecture Android sont relayées à l’interface avec le titre et une indication pour passer au morceau suivant. Les résultats d’extraction de pochette obsolètes sont écartés quand la sélection change. Les erreurs de décodage et interruptions restent à valider sur appareil Android.
-
-**Validation :** un fichier local peut être lu, mis en pause, repris, parcouru et remplacé sans blocage.
-
 ### 4. Assurer l’arrière-plan et les contrôles Android
 
 - [x] Valider les capacités et la configuration Expo Audio pour la lecture Android en arrière-plan.
@@ -69,10 +51,6 @@ Pas de compte, backend, synchronisation cloud ni partage pour la V1. Privilégie
 - [x] Synchroniser précédent, lecture/pause et suivant entre notification, écran verrouillé et moteur audio.
 - [x] Tester écran verrouillé, application en arrière-plan, retour à l’accueil, écouteurs et appareils Bluetooth.
 - [ ] Tester séparément le retrait des applications récentes et les restrictions de batterie selon les appareils.
-
-**Travail réalisé :** le lecteur partagé utilise `useAudioPlaylist`, dont le service média Android relaie les commandes précédent/suivant au moteur. La file, le morceau courant, la progression, la répétition et les commandes de notification sont synchronisés avec l’index de la playlist native. Le mode arrière-plan et le service média sont configurés dans Expo ; l’application demande aussi la permission de notifications Android. Les métadonnées texte et les pochettes disponibles sont transmises. La pochette intégrée est extraite à la demande, mise en cache localement et associée à la notification ; sans pochette, l’interface utilise le visuel de remplacement intégré à l’application. Le rendu de notification doit encore être validé sur appareil Android.
-
-**Validation :** la configuration et le raccordement sont implémentés, mais le fonctionnement réel de la notification persistante, de l’écran verrouillé et des interruptions reste à vérifier avec un build EAS sur un appareil Android. Le retrait des applications récentes peut varier selon Android et le fabricant.
 
 ### 5. Persister bibliothèque et données utilisateur avec SQLite ✅
 
@@ -88,7 +66,7 @@ Pas de compte, backend, synchronisation cloud ni partage pour la V1. Privilégie
 - [ ] Tester avec des centaines ou milliers de morceaux ; optimiser listes, chargement des pochettes, mémoire et batterie.
 - [ ] Tester fichiers déplacés, renommés, supprimés, URI invalides, formats non pris en charge et stockage presque plein.
 - [ ] Ajouter des tests automatisés pour lecture, persistance, favoris, playlists, recherche et erreurs importantes.
-- [ ] Générer un APK autonome avec le profil EAS `preview` et le tester sur téléphone sans Metro ni Development Client.
+- [x] Générer un APK autonome avec le profil EAS `preview` et le tester sur téléphone sans Metro ni Development Client.
 - [x] Installer `expo-updates` avec `npx expo install expo-updates` et activer la configuration OTA pour les profils EAS.
 - [ ] Créer et installer un nouveau build `preview` qui inclut Expo Updates.
 - [ ] Publier et vérifier une mise à jour OTA sur le canal `preview` avant toute publication sur `production`.

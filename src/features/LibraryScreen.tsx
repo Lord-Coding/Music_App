@@ -634,7 +634,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     marginBottom: 24,
-    paddingTop: 36,
   },
   title: {
     fontSize: 25,
