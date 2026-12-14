@@ -1,4 +1,5 @@
 import TrackPlayer, { Event, PlayerCommand } from '@rntp/player';
+import { Platform } from 'react-native';
 import {
   readPlaybackSession,
   toSavedTrack,
@@ -18,6 +19,9 @@ export function registerPlaybackSession() {
   TrackPlayer.setupPlayer({
     contentType: 'music',
     handleAudioBecomingNoisy: true,
+    ...(Platform.OS === 'web'
+      ? {}
+      : { progressSync: { intervalSeconds: 5 } }),
     cache: {
       maxSizeBytes: 256 * 1024 * 1024,
       preloading: { window: 1 },
