@@ -76,18 +76,25 @@ export function useAudioLibrary() {
     }
 
     try {
-      let permission = await getPermissionsAsync(false, ['audio', 'video']);
-      if (!permission.granted) {
-        permission = await requestPermissionsAsync(false, ['audio', 'video']);
+      let audioPermission = await getPermissionsAsync(false, ['audio']);
+      if (!audioPermission.granted) {
+        audioPermission = await requestPermissionsAsync(false, ['audio']);
       }
 
-      if (!permission.granted) {
+      if (!audioPermission.granted) {
         setTracks([]);
         setStatus('permission');
         setHasMore(false);
         folders.current = [];
         folderIndex.current = 0;
         return;
+      }
+
+      if (reset) {
+        const videoPermission = await getPermissionsAsync(false, ['video']);
+        if (!videoPermission.granted && videoPermission.canAskAgain) {
+          await requestPermissionsAsync(false, ['video']);
+        }
       }
 
       if (reset) {
