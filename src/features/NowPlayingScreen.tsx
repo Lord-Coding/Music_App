@@ -1,0 +1,361 @@
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import TrackPlayer, {
+  RepeatMode,
+  useActiveMediaItem,
+  useIsPlaying,
+  useProgress,
+} from '@rntp/player';
+import Slider from '@react-native-community/slider';
+import { router } from 'expo-router';
+import { useState } from 'react';
+import { Alert, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+
+import { RipplePressable } from '@/components/RipplePressable';
+import ScreenContainer from '@/components/ScreenContainer';
+import TrackArtwork from '@/components/TrackArtwork';
+import { useLibraryData } from '@/contexts/library-data-context';
+import { useTheme } from '@/hooks/use-theme';
+import {
+  formatDuration,
+  getPlaybackErrorMessage,
+  getTrackArtist,
+  getTrackTitle,
+} from '@/utils/music';
+
+export default function NowPlayingScreen() {
+  const theme = useTheme();
+  const track = useActiveMediaItem();
+  const playing = useIsPlaying();
+  const progress = useProgress(0.5);
+  const { isFavorite, toggleFavorite } = useLibraryData();
+  const [repeatMode, setRepeatMode] = useState(() => TrackPlayer.getRepeatMode());
+  const [shuffleEnabled, setShuffleEnabled] = useState(() => TrackPlayer.isShuffleEnabled());
+  const { width } = useWindowDimensions();
+  const artworkSize = Math.min(width - 72, 320);
+  const favorite = track?.mediaId ? isFavorite(track.mediaId) : false;
+
+  const runPlaybackAction = (action: () => void) => {
+    try {
+      action();
+    } catch (error) {
+      Alert.alert('Lecture impossible', getPlaybackErrorMessage(error));
+    }
+  };
+
+  const cycleRepeatMode = () => {
+    const nextMode =
+      repeatMode === RepeatMode.Off
+        ? RepeatMode.One
+        : repeatMode === RepeatMode.One
+          ? RepeatMode.All
+          : RepeatMode.Off;
+    runPlaybackAction(() => {
+      TrackPlayer.setRepeatMode(nextMode);
+      setRepeatMode(nextMode);
+    });
+  };
+
+  const toggleShuffle = () => {
+    const nextEnabled = !shuffleEnabled;
+    runPlaybackAction(() => {
+      TrackPlayer.setShuffleEnabled(nextEnabled);
+      setShuffleEnabled(nextEnabled);
+    });
+  };
+
+  const toggleCurrentFavorite = () => {
+    if (!track) return;
+    try {
+      toggleFavorite(track);
+    } catch (error) {
+      Alert.alert('Favori impossible', getPlaybackErrorMessage(error));
+    }
+  };
+
+  const repeatLabel = {
+    [RepeatMode.Off]: 'Répétition désactivée',
+    [RepeatMode.One]: 'Répéter ce morceau',
+    [RepeatMode.All]: 'Répéter toute la file',
+  }[repeatMode];
+
+  return (
+    <ScreenContainer>
+      <View style={styles.header}>
+        <RipplePressable
+          accessibilityRole="button"
+          accessibilityLabel="Fermer le lecteur"
+          hitSlop={10}
+          onPress={() => router.back()}
+          style={styles.headerButton}
+        >
+          <Ionicons name="chevron-down" size={25} color={theme.text} />
+        </RipplePressable>
+        <View style={styles.headerTitles}>
+          <Text style={[styles.overline, { color: theme.textSecondary }]}>
+            LECTURE EN COURS
+          </Text>
+          <Text style={[styles.headerTitle, { color: theme.text }]}>YGG-Beat</Text>
+        </View>
+        <RipplePressable
+          accessibilityRole="button"
+          accessibilityLabel="Ouvrir la file d’attente"
+          hitSlop={10}
+          onPress={() => router.push('./queue')}
+          style={styles.headerButton}
+        >
+          <Ionicons name="list" size={23} color={theme.text} />
+        </RipplePressable>
+      </View>
+
+      <View style={styles.content}>
+        <View style={styles.artworkContainer}>
+          <TrackArtwork
+            size={artworkSize}
+            prominent
+            artworkUrl={track?.artworkUrl}
+          />
+        </View>
+
+        <View style={styles.trackDetails}>
+          <View style={styles.trackCopy}>
+            <Text numberOfLines={1} style={[styles.trackTitle, { color: theme.text }]}>
+              {getTrackTitle(track)}
+            </Text>
+            <Text numberOfLines={1} style={[styles.trackArtist, { color: theme.textSecondary }]}>
+              {getTrackArtist(track)}
+            </Text>
+          </View>
+          <RipplePressable
+            accessibilityRole="button"
+            accessibilityLabel={favorite ? 'Retirer des favoris' : 'Ajouter aux favoris'}
+            accessibilityState={{ selected: favorite }}
+            disabled={!track}
+            onPress={toggleCurrentFavorite}
+            style={styles.favoriteButton}
+          >
+            <Ionicons
+              name={favorite ? 'heart' : 'heart-outline'}
+              size={25}
+              color={favorite ? theme.primary : theme.textSecondary}
+            />
+          </RipplePressable>
+        </View>
+
+        <View style={styles.progressSection}>
+          <Slider
+            accessibilityLabel="Progression du morceau"
+            minimumValue={0}
+            maximumValue={Math.max(progress.duration, 1)}
+            value={Math.min(progress.position, progress.duration)}
+            disabled={!track || progress.duration <= 0}
+            minimumTrackTintColor={theme.primary}
+            maximumTrackTintColor={theme.backgroundSelected}
+            thumbTintColor={theme.primary}
+            onSlidingComplete={(value) =>
+              runPlaybackAction(() => TrackPlayer.seekTo(value))
+            }
+          />
+          <View style={styles.timeLabels}>
+            <Text style={[styles.time, { color: theme.textSecondary }]}>
+              {formatDuration(progress.position)}
+            </Text>
+            <Text style={[styles.time, { color: theme.textSecondary }]}>
+              -{formatDuration(Math.max(progress.duration - progress.position, 0))}
+            </Text>
+          </View>
+        </View>
+
+        <View style={styles.playbackOptions}>
+          <RipplePressable
+            accessibilityRole="button"
+            accessibilityLabel={repeatLabel}
+            onPress={cycleRepeatMode}
+            style={styles.optionButton}
+          >
+            <MaterialCommunityIcons
+              name={
+                repeatMode === RepeatMode.Off
+                  ? 'repeat-off'
+                  : repeatMode === RepeatMode.One
+                    ? 'repeat-once'
+                    : 'repeat'
+              }
+              size={24}
+              color={repeatMode === RepeatMode.Off ? theme.textSecondary : theme.primary}
+            />
+          </RipplePressable>
+          <RipplePressable
+            accessibilityRole="button"
+            accessibilityLabel={
+              shuffleEnabled
+                ? 'Désactiver la lecture aléatoire'
+                : 'Activer la lecture aléatoire'
+            }
+            accessibilityState={{ selected: shuffleEnabled }}
+            onPress={toggleShuffle}
+            style={styles.optionButton}
+          >
+            <MaterialCommunityIcons
+              name="shuffle-variant"
+              size={23}
+              color={shuffleEnabled ? theme.primary : theme.textSecondary}
+            />
+          </RipplePressable>
+        </View>
+
+        <View style={styles.controls}>
+          <RipplePressable
+            accessibilityRole="button"
+            accessibilityLabel="Piste précédente"
+            hitSlop={12}
+            onPress={() => runPlaybackAction(() => TrackPlayer.skipToPrevious())}
+            style={styles.transportButton}
+          >
+            <Ionicons name="play-skip-back" size={30} color={theme.text} />
+          </RipplePressable>
+          <RipplePressable
+            accessibilityRole="button"
+            accessibilityLabel={playing ? 'Mettre en pause' : 'Reprendre la lecture'}
+            onPress={() =>
+              runPlaybackAction(() => (playing ? TrackPlayer.pause() : TrackPlayer.play()))
+            }
+            style={[styles.playButton, { backgroundColor: theme.primary }]}
+          >
+            <Ionicons
+              name={playing ? 'pause' : 'play'}
+              size={30}
+              color={theme.white}
+              style={!playing ? styles.playIcon : undefined}
+            />
+          </RipplePressable>
+          <RipplePressable
+            accessibilityRole="button"
+            accessibilityLabel="Piste suivante"
+            hitSlop={12}
+            onPress={() => runPlaybackAction(() => TrackPlayer.skipToNext())}
+            style={styles.transportButton}
+          >
+            <Ionicons name="play-skip-forward" size={30} color={theme.text} />
+          </RipplePressable>
+        </View>
+
+        {!track ? (
+          <Text style={[styles.noTrack, { color: theme.textSecondary }]}>
+            Sélectionnez un morceau dans votre bibliothèque pour commencer.
+          </Text>
+        ) : null}
+      </View>
+    </ScreenContainer>
+  );
+}
+
+const styles = StyleSheet.create({
+  header: {
+    minHeight: 54,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  headerButton: {
+    width: 42,
+    height: 42,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerTitles: {
+    alignItems: 'center',
+  },
+  overline: {
+    fontSize: 9,
+    fontWeight: '700',
+    letterSpacing: 1.4,
+  },
+  headerTitle: {
+    marginTop: 3,
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  content: {
+    flex: 1,
+    justifyContent: 'center',
+    paddingBottom: 16,
+  },
+  artworkContainer: {
+    alignItems: 'center',
+    marginBottom: 30,
+  },
+  trackDetails: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 16,
+  },
+  trackCopy: {
+    flex: 1,
+    minWidth: 0,
+  },
+  trackTitle: {
+    fontSize: 21,
+    fontWeight: '800',
+  },
+  trackArtist: {
+    marginTop: 5,
+    fontSize: 14,
+  },
+  favoriteButton: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  progressSection: {
+    marginTop: 25,
+  },
+  timeLabels: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: -4,
+  },
+  time: {
+    fontVariant: ['tabular-nums'],
+    fontSize: 11,
+  },
+  playbackOptions: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: 18,
+  },
+  optionButton: {
+    width: 44,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  controls: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-evenly',
+    marginTop: 12,
+  },
+  transportButton: {
+    width: 52,
+    height: 56,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  playButton: {
+    width: 68,
+    height: 68,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 34,
+  },
+  playIcon: {
+    marginLeft: 4,
+  },
+  noTrack: {
+    marginTop: 20,
+    textAlign: 'center',
+    fontSize: 13,
+  },
+});
