@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import type { MediaUrl } from '@rntp/player';
 
 import TrackArtwork from '@/components/TrackArtwork';
-import { formatDuration, getTrackArtist } from '@/utils/music';
+import { getTrackArtist } from '@/utils/music';
 import { useTheme } from '@/hooks/use-theme';
 import { RipplePressable } from './RipplePressable';
 
@@ -48,9 +48,6 @@ export default function TrackListItem({
             {getTrackArtist(track)}
           </Text>
         </View>
-        <Text style={[styles.duration, { color: theme.textSecondary }]}>
-          {formatDuration(track.duration)}
-        </Text>
       </RipplePressable>
 
       <RipplePressable
