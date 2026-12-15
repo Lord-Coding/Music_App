@@ -67,8 +67,8 @@ export default function FavoritesScreen() {
         ListEmptyComponent={
           <View style={styles.empty}>
             <TrackArtwork size={82} fallback="artist" />
-            <Text style={[styles.title, { color: theme.text }]}>Gardez vos essentiels</Text>
-            <Text style={[styles.description, { color: theme.textSecondary }]}>
+            <Text style={[styles.emptyTitle, { color: theme.text }]}>Gardez vos essentiels</Text>
+            <Text style={[styles.emptyDescription, { color: theme.textSecondary }]}>
               Ajoutez un morceau en favori depuis le lecteur ou ses options pour le retrouver ici.
             </Text>
             <RipplePressable
@@ -120,6 +120,19 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 24,
     paddingBottom: 48,
+  },
+  emptyTitle: {
+    marginTop: 20,
+    textAlign: 'center',
+    fontSize: 20,
+    fontWeight: '800',
+  },
+  emptyDescription: {
+    maxWidth: 300,
+    marginTop: 10,
+    textAlign: 'center',
+    fontSize: 13,
+    lineHeight: 20,
   },
   description: {
     maxWidth: 290,
