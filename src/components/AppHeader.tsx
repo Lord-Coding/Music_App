@@ -8,12 +8,14 @@ interface Props {
     searchVisible?: boolean;
     onSearchPress?: () => void;
     onRefreshPress?: () => void;
+    onSettingsPress?: () => void;
 }
 
 export default function AppHeader({
     searchVisible = false,
     onSearchPress,
     onRefreshPress,
+    onSettingsPress,
     title,
 } : Props) {
     const theme = useTheme();
@@ -44,6 +46,16 @@ export default function AppHeader({
                         style={styles.actionButton}
                     >
                         <Ionicons name="refresh-outline" color={theme.text} size={22} />
+                    </RipplePressable>
+                ) : null}
+                {onSettingsPress ? (
+                    <RipplePressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Paramètres"
+                        onPress={onSettingsPress}
+                        style={styles.actionButton}
+                    >
+                        <Ionicons name="settings-outline" color={theme.text} size={22} />
                     </RipplePressable>
                 ) : null}
             </View>

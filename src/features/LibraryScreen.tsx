@@ -102,6 +102,9 @@ export default function LibraryScreen() {
         searchVisible={searchVisible}
         onSearchPress={() => setSearchVisible((visible) => !visible)}
         onRefreshPress={() => void library.refresh()}
+        onSettingsPress={() =>
+          Alert.alert('Paramètres', 'Les paramètres seront disponibles prochainement.')
+        }
       />
 
       {searchVisible ? (
@@ -189,7 +192,7 @@ export default function LibraryScreen() {
           ) : null
         }
         onEndReached={library.loadMore}
-        onEndReachedThreshold={0.4}
+        onEndReachedThreshold={1}
         refreshControl={
           <RefreshControl
             refreshing={library.refreshing}
