@@ -1,12 +1,14 @@
 import {
   Album,
+  AssetField,
+  MediaType,
   Query,
   getPermissionsAsync,
   requestPermissionsAsync,
 } from 'expo-media-library';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
-import type { MediaItem } from '@rntp/player';
+import TrackPlayer, { Event, type MediaItem } from '@rntp/player';
 
 const PAGE_SIZE = 40;
 const ALLOWED_FOLDERS = new Set(['download', 'music']);
@@ -44,7 +46,7 @@ function getMimeType(filename: string) {
     case 'mp3':
       return 'audio/mpeg';
     case 'mp4':
-      return 'video/mp4';
+      return 'audio/mp4';
     case 'flac':
       return 'audio/flac';
     default:
@@ -117,6 +119,7 @@ export function useAudioLibrary() {
         const currentFolder = folders.current[folderIndex.current];
         const assets = await new Query()
           .album(currentFolder.album)
+          .eq(AssetField.MEDIA_TYPE, MediaType.AUDIO)
           .limit(PAGE_SIZE)
           .offset(currentFolder.offset)
           .exe();
@@ -126,7 +129,12 @@ export function useAudioLibrary() {
         let processedCount = 0;
         for (const info of infos) {
           processedCount += 1;
-          if (!SUPPORTED_AUDIO_FILE.test(info.filename)) continue;
+          if (
+            info.mediaType !== MediaType.AUDIO ||
+            !SUPPORTED_AUDIO_FILE.test(info.filename)
+          ) {
+            continue;
+          }
           page.push({
             mediaId: info.id,
             url: info.uri,
@@ -168,6 +176,32 @@ export function useAudioLibrary() {
       active = false;
     };
   }, [loadPage]);
+
+  useEffect(() => {
+    const subscription = TrackPlayer.addEventListener(
+      Event.MediaMetadataChanged,
+      (metadata) => {
+        const activeTrack = TrackPlayer.getActiveMediaItem();
+        if (!activeTrack?.mediaId) return;
+
+        setTracks((current) =>
+          current.map((track) =>
+            track.mediaId === activeTrack.mediaId
+              ? {
+                  ...track,
+                  title: metadata.title?.trim() || track.title,
+                  artist: metadata.artist?.trim() || track.artist,
+                  albumTitle: metadata.albumTitle?.trim() || track.albumTitle,
+                  artworkUrl: metadata.artworkUrl ?? track.artworkUrl,
+                }
+              : track
+          )
+        );
+      }
+    );
+
+    return () => subscription.remove();
+  }, []);
 
   return {
     tracks,

@@ -3,9 +3,11 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useState,
 } from 'react';
+import TrackPlayer, { Event } from '@rntp/player';
 
 import {
   type LibraryData,
@@ -66,6 +68,56 @@ export function LibraryDataProvider({ children }: { children: React.ReactNode })
       throw error;
     }
   }, [state]);
+
+  useEffect(() => {
+    const subscription = TrackPlayer.addEventListener(
+      Event.MediaMetadataChanged,
+      (metadata) => {
+        const activeTrack = TrackPlayer.getActiveMediaItem();
+        if (!activeTrack?.mediaId) return;
+
+        const hasSavedTrack =
+          state.data.favorites.some((track) => track.mediaId === activeTrack.mediaId) ||
+          state.data.playlists.some((playlist) =>
+            playlist.tracks.some((track) => track.mediaId === activeTrack.mediaId)
+          );
+        if (!hasSavedTrack) return;
+
+        const metadataUpdate = {
+          ...(metadata.title?.trim() ? { title: metadata.title.trim() } : {}),
+          ...(metadata.artist?.trim() ? { artist: metadata.artist.trim() } : {}),
+          ...(metadata.albumTitle?.trim()
+            ? { albumTitle: metadata.albumTitle.trim() }
+            : {}),
+          ...(metadata.artworkUrl ? { artworkUrl: metadata.artworkUrl } : {}),
+        };
+        if (Object.keys(metadataUpdate).length === 0) return;
+
+        try {
+          updateData((current) => ({
+            ...current,
+            favorites: current.favorites.map((track) =>
+              track.mediaId === activeTrack.mediaId
+                ? { ...track, ...metadataUpdate }
+                : track
+            ),
+            playlists: current.playlists.map((playlist) => ({
+              ...playlist,
+              tracks: playlist.tracks.map((track) =>
+                track.mediaId === activeTrack.mediaId
+                  ? { ...track, ...metadataUpdate }
+                  : track
+              ),
+            })),
+          }));
+        } catch (error) {
+          console.error('Impossible de mettre à jour les métadonnées enregistrées.', error);
+        }
+      }
+    );
+
+    return () => subscription.remove();
+  }, [state.data, updateData]);
 
   const isFavorite = useCallback(
     (mediaId: string) => state.data.favorites.some((track) => track.mediaId === mediaId),
