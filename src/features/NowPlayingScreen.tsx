@@ -8,7 +8,14 @@ import TrackPlayer, {
 import Slider from '@react-native-community/slider';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Alert, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import {
+  Alert,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+} from 'react-native';
 
 import { RipplePressable } from '@/components/RipplePressable';
 import ScreenContainer from '@/components/ScreenContainer';
@@ -30,8 +37,9 @@ export default function NowPlayingScreen() {
   const { isFavorite, toggleFavorite } = useLibraryData();
   const [repeatMode, setRepeatMode] = useState(() => TrackPlayer.getRepeatMode());
   const [shuffleEnabled, setShuffleEnabled] = useState(() => TrackPlayer.isShuffleEnabled());
-  const { width } = useWindowDimensions();
-  const artworkSize = Math.min(width - 72, 320);
+  const { width, height } = useWindowDimensions();
+  const artworkSize = Math.max(140, Math.min(width - 72, 300, height * 0.34));
+  const [volume, setVolume] = useState(() => TrackPlayer.getVolume());
   const favorite = track?.mediaId ? isFavorite(track.mediaId) : false;
 
   const runPlaybackAction = (action: () => void) => {
@@ -107,7 +115,11 @@ export default function NowPlayingScreen() {
         </RipplePressable>
       </View>
 
-      <View style={styles.content}>
+      <ScrollView
+        style={styles.content}
+        contentContainerStyle={styles.contentInner}
+        showsVerticalScrollIndicator={false}
+      >
         <View style={styles.artworkContainer}>
           <TrackArtwork
             size={artworkSize}
@@ -239,12 +251,32 @@ export default function NowPlayingScreen() {
           </RipplePressable>
         </View>
 
+        <View style={styles.volumeSection}>
+          <Ionicons name="volume-low" size={18} color={theme.textSecondary} />
+          <Slider
+            accessibilityLabel="Volume"
+            minimumValue={0}
+            maximumValue={1}
+            step={0.01}
+            value={volume}
+            minimumTrackTintColor={theme.primary}
+            maximumTrackTintColor={theme.backgroundSelected}
+            thumbTintColor={theme.primary}
+            onValueChange={setVolume}
+            onSlidingComplete={(value) =>
+              runPlaybackAction(() => TrackPlayer.setVolume(value))
+            }
+            style={styles.volumeSlider}
+          />
+          <Ionicons name="volume-high" size={18} color={theme.textSecondary} />
+        </View>
+
         {!track ? (
           <Text style={[styles.noTrack, { color: theme.textSecondary }]}>
             Sélectionnez un morceau dans votre bibliothèque pour commencer.
           </Text>
         ) : null}
-      </View>
+      </ScrollView>
     </ScreenContainer>
   );
 }
@@ -277,12 +309,15 @@ const styles = StyleSheet.create({
   },
   content: {
     flex: 1,
+  },
+  contentInner: {
+    flexGrow: 1,
     justifyContent: 'center',
-    paddingBottom: 16,
+    paddingBottom: 20,
   },
   artworkContainer: {
     alignItems: 'center',
-    marginBottom: 30,
+    marginBottom: 18,
   },
   trackDetails: {
     flexDirection: 'row',
@@ -309,7 +344,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   progressSection: {
-    marginTop: 25,
+    marginTop: 14,
   },
   timeLabels: {
     flexDirection: 'row',
@@ -323,7 +358,7 @@ const styles = StyleSheet.create({
   playbackOptions: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginTop: 18,
+    marginTop: 8,
   },
   optionButton: {
     width: 44,
@@ -335,7 +370,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-evenly',
-    marginTop: 12,
+    marginTop: 4,
   },
   transportButton: {
     width: 52,
@@ -352,6 +387,15 @@ const styles = StyleSheet.create({
   },
   playIcon: {
     marginLeft: 4,
+  },
+  volumeSection: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 4,
+  },
+  volumeSlider: {
+    flex: 1,
   },
   noTrack: {
     marginTop: 20,
