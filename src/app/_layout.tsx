@@ -41,7 +41,15 @@ const RootNavigation = () => {
         />
         <Stack.Screen
           name="queue"
-          options={{ presentation: 'modal', animation: 'slide_from_bottom' }}
+          options={{
+            presentation: 'formSheet',
+            animation: 'slide_from_bottom',
+            sheetAllowedDetents: [0.85],
+            sheetInitialDetentIndex: 0,
+            sheetGrabberVisible: true,
+            sheetCornerRadius: 24,
+            contentStyle: { backgroundColor: 'transparent' },
+          }}
         />
       </Stack>
     </SafeAreaProvider>
