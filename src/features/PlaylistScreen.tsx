@@ -26,12 +26,12 @@ export default function PlaylistScreen() {
   const theme = useTheme();
   const { data, storageError, createPlaylist, renamePlaylist, deletePlaylist, addTrackToPlaylist, removeTrackFromPlaylist } =
     useLibraryData();
-  const library = useAudioLibrary();
   const [expandedPlaylistId, setExpandedPlaylistId] = useState<string | null>(null);
   const [activePlaylistId, setActivePlaylistId] = useState<string | null>(null);
   const [createVisible, setCreateVisible] = useState(false);
   const [editingPlaylistId, setEditingPlaylistId] = useState<string | null>(null);
   const [playlistName, setPlaylistName] = useState('');
+  const library = useAudioLibrary(activePlaylistId !== null);
   const activePlaylist = useMemo(
     () => data.playlists.find((playlist) => playlist.id === activePlaylistId) ?? null,
     [activePlaylistId, data.playlists]
@@ -102,28 +102,15 @@ export default function PlaylistScreen() {
 
   return (
     <ScreenContainer>
-      <AppHeader title="Playlists" />
+      <AppHeader
+        title="Playlists"
+        onAddPress={() => setCreateVisible(true)}
+      />
       {storageError ? (
         <Text style={[styles.error, { color: theme.danger }]}>
           Stockage local indisponible : {storageError}
         </Text>
       ) : null}
-      <View style={styles.pageHeading}>
-        <View style={styles.headingCopy}>
-          <Text style={[styles.headingTitle, { color: theme.text }]}>Vos playlists</Text>
-          <Text style={[styles.headingSubtitle, { color: theme.textSecondary }]}>
-            Organisez vos morceaux comme vous aimez.
-          </Text>
-        </View>
-        <RipplePressable
-          accessibilityRole="button"
-          accessibilityLabel="Créer une playlist"
-          onPress={() => setCreateVisible(true)}
-          style={[styles.addButton, { backgroundColor: theme.primary }]}
-        >
-          <Ionicons name="add" size={23} color={theme.white} />
-        </RipplePressable>
-      </View>
 
       <FlatList
         data={data.playlists}
@@ -335,6 +322,11 @@ export default function PlaylistScreen() {
                 <Ionicons name="close" size={22} color={theme.text} />
               </RipplePressable>
             </View>
+            {library.error ? (
+              <Text style={[styles.error, { color: theme.danger }]}>
+                {library.error}
+              </Text>
+            ) : null}
             <FlatList
               data={library.tracks}
               keyExtractor={(track) => track.mediaId}
@@ -359,8 +351,6 @@ export default function PlaylistScreen() {
                   </View>
                 );
               }}
-              onEndReached={library.loadMore}
-              onEndReachedThreshold={0.4}
               ListEmptyComponent={
                 <Text style={[styles.emptyDescription, { color: theme.textSecondary }]}>
                   {library.status === 'loading'
@@ -370,11 +360,6 @@ export default function PlaylistScreen() {
               }
               contentContainerStyle={styles.addTrackList}
             />
-            {library.loadingMore ? (
-              <Text style={[styles.headingSubtitle, { color: theme.textSecondary }]}>
-                Chargement…
-              </Text>
-            ) : null}
           </View>
         </View>
       </Modal>
@@ -387,31 +372,13 @@ const styles = StyleSheet.create({
     marginBottom: 8,
     fontSize: 12,
   },
-  pageHeading: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 14,
-  },
   headingCopy: {
     flex: 1,
     minWidth: 0,
     gap: 4,
   },
-  headingTitle: {
-    fontSize: 21,
-    fontWeight: '800',
-  },
   headingSubtitle: {
     fontSize: 12,
-  },
-  addButton: {
-    width: 42,
-    height: 42,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginLeft: 12,
-    borderRadius: 21,
   },
   playlistList: {
     paddingBottom: 14,

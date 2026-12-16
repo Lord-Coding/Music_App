@@ -9,6 +9,7 @@ interface Props {
     onSearchPress?: () => void;
     onRefreshPress?: () => void;
     onSettingsPress?: () => void;
+    onAddPress?: () => void;
 }
 
 export default function AppHeader({
@@ -16,6 +17,7 @@ export default function AppHeader({
     onSearchPress,
     onRefreshPress,
     onSettingsPress,
+    onAddPress,
     title,
 } : Props) {
     const theme = useTheme();
@@ -56,6 +58,16 @@ export default function AppHeader({
                         style={styles.actionButton}
                     >
                         <Ionicons name="settings-outline" color={theme.text} size={22} />
+                    </RipplePressable>
+                ) : null}
+                {onAddPress ? (
+                    <RipplePressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Créer une playlist"
+                        onPress={onAddPress}
+                        style={styles.actionButton}
+                    >
+                        <Ionicons name="add" color={theme.text} size={24} />
                     </RipplePressable>
                 ) : null}
             </View>
