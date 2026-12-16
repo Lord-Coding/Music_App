@@ -45,6 +45,10 @@ export default function QueueScreen() {
         refreshQueue();
       }
     );
+    const metadataSubscription = TrackPlayer.addEventListener(
+      Event.MediaMetadataChanged,
+      refreshQueue
+    );
     let active = true;
     void Promise.resolve().then(() => {
       if (active) refreshQueue();
@@ -54,6 +58,7 @@ export default function QueueScreen() {
       active = false;
       queueSubscription.remove();
       transitionSubscription.remove();
+      metadataSubscription.remove();
     };
   }, [refreshQueue]);
 
@@ -114,6 +119,7 @@ export default function QueueScreen() {
               <RipplePressable
                 accessibilityRole="button"
                 accessibilityLabel={`Lire ${getTrackTitle(item)}`}
+                accessibilityState={{ selected: isActive }}
                 onPress={() => {
                   try {
                     TrackPlayer.skipToIndex(index);
@@ -122,7 +128,7 @@ export default function QueueScreen() {
                     Alert.alert('Lecture impossible', getPlaybackErrorMessage(playError));
                   }
                 }}
-                style={styles.rowTrack}
+                style={[styles.rowTrack, { borderRadius: 0 }]}
               >
                 <TrackArtwork size={48} artworkUrl={item.artworkUrl} />
                 <View style={styles.metadata}>
@@ -135,6 +141,11 @@ export default function QueueScreen() {
                   >
                     {getTrackTitle(item)}
                   </Text>
+                  {isActive ? (
+                    <Text style={[styles.nowPlaying, { color: theme.primary }]}>
+                      En cours de lecture
+                    </Text>
+                  ) : null}
                   <Text numberOfLines={1} style={[styles.artist, { color: theme.textSecondary }]}>
                     {getTrackArtist(item)}
                   </Text>
@@ -222,6 +233,11 @@ const styles = StyleSheet.create({
   },
   trackTitle: {
     fontSize: 13,
+    fontWeight: '700',
+  },
+  nowPlaying: {
+    marginTop: 3,
+    fontSize: 10,
     fontWeight: '700',
   },
   artist: {
