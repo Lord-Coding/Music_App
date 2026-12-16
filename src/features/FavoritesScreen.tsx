@@ -57,8 +57,8 @@ export default function FavoritesScreen() {
         ListHeaderComponent={
           data.favorites.length > 0 ? (
             <View style={styles.heading}>
-              <Text style={[styles.title, { color: theme.text }]}>Vos morceaux préférés</Text>
-              <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
+              <Text numberOfLines={1} style={[styles.title, { color: theme.text }]}>Vos morceaux préférés</Text>
+              <Text numberOfLines={1} style={[styles.subtitle, { color: theme.textSecondary }]}>
                 {data.favorites.length} morceau{data.favorites.length === 1 ? '' : 'x'}
               </Text>
             </View>
