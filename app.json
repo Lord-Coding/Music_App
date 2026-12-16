@@ -35,10 +35,9 @@
       [
         "expo-media-library",
         {
-          "photosPermission": "Autoriser YGG-Beat à parcourir les fichiers musicaux et vidéo de vos dossiers Music et Download.",
+          "photosPermission": "Autoriser YGG-Beat à parcourir vos fichiers musicaux.",
           "granularPermissions": [
-            "audio",
-            "video"
+            "audio"
           ]
         }
       ],

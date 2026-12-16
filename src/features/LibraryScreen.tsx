@@ -97,6 +97,11 @@ export default function LibraryScreen() {
           Stockage local indisponible : {libraryData.storageError}
         </Text>
       ) : null}
+      {library.error && library.tracks.length > 0 ? (
+        <Text style={[styles.storageError, { color: theme.danger }]}>
+          Métadonnées indisponibles : {library.error}
+        </Text>
+      ) : null}
       <AppHeader
         title="Bibliothèque"
         searchVisible={searchVisible}
@@ -186,13 +191,6 @@ export default function LibraryScreen() {
             accentColor={theme.primary}
           />
         }
-        ListFooterComponent={
-          library.loadingMore ? (
-            <ActivityIndicator color={theme.primary} style={styles.loadingMore} />
-          ) : null
-        }
-        onEndReached={library.loadMore}
-        onEndReachedThreshold={1}
         refreshControl={
           <RefreshControl
             refreshing={library.refreshing}
@@ -533,9 +531,6 @@ const styles = StyleSheet.create({
   },
   playlistCount: {
     fontSize: 12,
-  },
-  loadingMore: {
-    paddingVertical: 16,
   },
   pressed: {
     opacity: 0.7,

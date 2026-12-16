@@ -1,5 +1,4 @@
 import {
-  Album,
   AssetField,
   MediaType,
   Query,
@@ -9,9 +8,8 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 import TrackPlayer, { Event, type MediaItem } from '@rntp/player';
+import { extractAudioMetadata } from '../../modules/audio-metadata/src/YggAudioMetadataModule';
 
-const PAGE_SIZE = 40;
-const ALLOWED_FOLDERS = new Set(['download', 'music']);
 const SUPPORTED_AUDIO_FILE = /\.(mp3|mp4|flac)$/i;
 
 export type LibraryTrack = MediaItem & {
@@ -24,10 +22,6 @@ export type LibraryTrack = MediaItem & {
 };
 
 type LibraryStatus = 'loading' | 'ready' | 'permission' | 'unsupported';
-type FolderCursor = {
-  album: Album;
-  offset: number;
-};
 
 function getErrorMessage(error: unknown) {
   return error instanceof Error
@@ -54,27 +48,23 @@ function getMimeType(filename: string) {
   }
 }
 
-export function useAudioLibrary() {
+export function useAudioLibrary(enabled = true) {
   const [tracks, setTracks] = useState<LibraryTrack[]>([]);
   const [status, setStatus] = useState<LibraryStatus>(
     Platform.OS === 'android' ? 'loading' : 'unsupported'
   );
-  const [loadingMore, setLoadingMore] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const [hasMore, setHasMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const folders = useRef<FolderCursor[]>([]);
-  const folderIndex = useRef(0);
   const requestInProgress = useRef(false);
+  const libraryLoaded = useRef(false);
 
-  const loadPage = useCallback(async (reset = false) => {
+  const loadLibrary = useCallback(async (refresh = false) => {
     if (Platform.OS !== 'android' || requestInProgress.current) return;
 
     requestInProgress.current = true;
-    if (reset) {
+    if (refresh) libraryLoaded.current = false;
+    if (refresh) {
       setRefreshing(true);
-    } else {
-      setLoadingMore(true);
     }
 
     try {
@@ -86,96 +76,83 @@ export function useAudioLibrary() {
       if (!audioPermission.granted) {
         setTracks([]);
         setStatus('permission');
-        setHasMore(false);
-        folders.current = [];
-        folderIndex.current = 0;
+        libraryLoaded.current = false;
         return;
-      }
-
-      if (reset) {
-        const videoPermission = await getPermissionsAsync(false, ['video']);
-        if (!videoPermission.granted && videoPermission.canAskAgain) {
-          await requestPermissionsAsync(false, ['video']);
-        }
-      }
-
-      if (reset) {
-        const albums = await Album.getAll();
-        const albumNames = await Promise.all(albums.map((album) => album.getTitle()));
-        folders.current = albums.reduce<FolderCursor[]>((matches, album, index) => {
-          if (ALLOWED_FOLDERS.has(albumNames[index].trim().toLocaleLowerCase())) {
-            matches.push({ album, offset: 0 });
-          }
-          return matches;
-        }, []);
-        folderIndex.current = 0;
       }
 
       setError(null);
       setStatus('loading');
 
-      const page: LibraryTrack[] = [];
-      while (page.length < PAGE_SIZE && folderIndex.current < folders.current.length) {
-        const currentFolder = folders.current[folderIndex.current];
-        const assets = await new Query()
-          .album(currentFolder.album)
-          .eq(AssetField.MEDIA_TYPE, MediaType.AUDIO)
-          .limit(PAGE_SIZE)
-          .offset(currentFolder.offset)
-          .exe();
-        const pageOffset = currentFolder.offset;
+      const assets = await new Query()
+        .eq(AssetField.MEDIA_TYPE, MediaType.AUDIO)
+        .exe();
+      const infos = await Promise.all(assets.map((asset) => asset.getInfo()));
+      const supportedAudioInfos = infos.filter(
+        (info) =>
+          info.mediaType === MediaType.AUDIO &&
+          SUPPORTED_AUDIO_FILE.test(info.filename)
+      );
+      const allTracks: LibraryTrack[] = supportedAudioInfos.map((info) => ({
+        mediaId: info.id,
+        url: info.uri,
+        title: getTitle(info.filename),
+        artist: 'Artiste inconnu',
+        albumTitle: 'Album inconnu',
+        duration: info.duration ?? 0,
+        mimeType: getMimeType(info.filename),
+      }));
+      setTracks(allTracks);
+      setStatus('ready');
+      libraryLoaded.current = true;
 
-        const infos = await Promise.all(assets.map((asset) => asset.getInfo()));
-        let processedCount = 0;
-        for (const info of infos) {
-          processedCount += 1;
-          if (
-            info.mediaType !== MediaType.AUDIO ||
-            !SUPPORTED_AUDIO_FILE.test(info.filename)
-          ) {
-            continue;
-          }
-          page.push({
-            mediaId: info.id,
-            url: info.uri,
-            title: getTitle(info.filename),
-            artist: 'Artiste inconnu',
-            albumTitle: 'Album inconnu',
-            duration: info.duration ?? 0,
-            mimeType: getMimeType(info.filename),
-          });
-          if (page.length === PAGE_SIZE) break;
-        }
-
-        currentFolder.offset = pageOffset + processedCount;
-        if (processedCount === assets.length && assets.length < PAGE_SIZE) {
-          folderIndex.current += 1;
-        }
+      const metadata = await extractAudioMetadata(
+        supportedAudioInfos.map((info) => info.uri)
+      );
+      const metadataByUri = new Map(metadata.map((item) => [item.uri, item]));
+      const metadataFailures = metadata.filter(
+        (item) => item.metadataError || item.artworkError
+      );
+      if (metadataFailures.length > 0) {
+        console.warn(
+          `Impossible de lire les métadonnées de ${metadataFailures.length} morceau(s).`,
+          metadataFailures[0].metadataError ?? metadataFailures[0].artworkError
+        );
       }
 
-      setTracks((current) => (reset ? page : [...current, ...page]));
-      setHasMore(folderIndex.current < folders.current.length);
-      setStatus('ready');
+      setTracks((current) =>
+        current.map((track) => {
+          const trackMetadata = metadataByUri.get(track.url);
+          if (!trackMetadata) return track;
+          return {
+            ...track,
+            title: trackMetadata.title || track.title,
+            artist: trackMetadata.artist || track.artist,
+            albumTitle: trackMetadata.albumTitle || track.albumTitle,
+            artworkUrl: trackMetadata.artworkUrl ?? track.artworkUrl,
+          };
+        })
+      );
     } catch (loadError) {
       setError(getErrorMessage(loadError));
       setStatus('ready');
     } finally {
       requestInProgress.current = false;
-      setLoadingMore(false);
       setRefreshing(false);
     }
   }, []);
 
   useEffect(() => {
+    if (!enabled || libraryLoaded.current) return;
+
     let active = true;
     void Promise.resolve().then(() => {
-      if (active) void loadPage(true);
+      if (active) void loadLibrary();
     });
 
     return () => {
       active = false;
     };
-  }, [loadPage]);
+  }, [enabled, loadLibrary]);
 
   useEffect(() => {
     const subscription = TrackPlayer.addEventListener(
@@ -206,14 +183,9 @@ export function useAudioLibrary() {
   return {
     tracks,
     status,
-    loadingMore,
     refreshing,
-    hasMore,
     error,
-    refresh: () => loadPage(true),
-    loadMore: () => {
-      if (hasMore && !requestInProgress.current) void loadPage();
-    },
-    retry: () => loadPage(true),
+    refresh: () => loadLibrary(true),
+    retry: () => loadLibrary(true),
   };
 }
