@@ -38,9 +38,10 @@ export default function NowPlayingScreen() {
   const [repeatMode, setRepeatMode] = useState(() => TrackPlayer.getRepeatMode());
   const [shuffleEnabled, setShuffleEnabled] = useState(() => TrackPlayer.isShuffleEnabled());
   const { width, height } = useWindowDimensions();
-  const artworkSize = Math.max(140, Math.min(width - 72, 300, height * 0.34));
+  const artworkSize = Math.max(280, Math.min(width - 40, 320, height * 0.4));
   const [volume, setVolume] = useState(() => TrackPlayer.getVolume());
   const favorite = track?.mediaId ? isFavorite(track.mediaId) : false;
+  const [volumeVisible, setVolumeVisible] = useState(false);
 
   const runPlaybackAction = (action: () => void) => {
     try {
@@ -99,20 +100,32 @@ export default function NowPlayingScreen() {
           <Ionicons name="chevron-down" size={25} color={theme.text} />
         </RipplePressable>
         <View style={styles.headerTitles}>
-          <Text style={[styles.overline, { color: theme.textSecondary }]}>
+          <Text numberOfLines={1} style={[styles.overline, { color: theme.textSecondary }]}>
             LECTURE EN COURS
           </Text>
-          <Text style={[styles.headerTitle, { color: theme.text }]}>YGG-Beat</Text>
+          <Text numberOfLines={1} style={[styles.headerTitle, { color: theme.text }]}>YGG-Beat</Text>
         </View>
-        <RipplePressable
-          accessibilityRole="button"
-          accessibilityLabel="Ouvrir la file d’attente"
-          hitSlop={10}
-          onPress={() => router.push('./queue')}
-          style={styles.headerButton}
-        >
-          <Ionicons name="list" size={23} color={theme.text} />
-        </RipplePressable>
+        <View style={{flexDirection: 'row', alignItems: 'center'}}>
+          <RipplePressable
+            accessibilityRole="button"
+            accessibilityLabel={volumeVisible ? "Fermer la section volume" : "Ouvrir la section volume"}
+            accessibilityState={{ selected: volumeVisible }}
+            hitSlop={10}
+            onPress={() => setVolumeVisible((visible) => !visible)}
+            style={styles.headerButton}
+          >
+            <Ionicons name="volume-high" size={23} color={theme.text} />
+          </RipplePressable>
+          <RipplePressable
+            accessibilityRole="button"
+            accessibilityLabel="Ouvrir la file d’attente"
+            hitSlop={10}
+            onPress={() => router.push('./queue')}
+            style={styles.headerButton}
+          >
+            <Ionicons name="list" size={23} color={theme.text} />
+          </RipplePressable>
+        </View>
       </View>
 
       <ScrollView
@@ -130,10 +143,18 @@ export default function NowPlayingScreen() {
 
         <View style={styles.trackDetails}>
           <View style={styles.trackCopy}>
-            <Text numberOfLines={1} style={[styles.trackTitle, { color: theme.text }]}>
+            <Text
+              numberOfLines={1}
+              ellipsizeMode="tail"
+              style={[styles.trackTitle, { color: theme.text }]}
+            >
               {getTrackTitle(track)}
             </Text>
-            <Text numberOfLines={1} style={[styles.trackArtist, { color: theme.textSecondary }]}>
+            <Text
+              numberOfLines={1}
+              ellipsizeMode="tail"
+              style={[styles.trackArtist, { color: theme.textSecondary }]}
+            >
               {getTrackArtist(track)}
             </Text>
           </View>
@@ -161,23 +182,30 @@ export default function NowPlayingScreen() {
             value={Math.min(progress.position, progress.duration)}
             disabled={!track || progress.duration <= 0}
             minimumTrackTintColor={theme.primary}
-            maximumTrackTintColor={theme.backgroundSelected}
+            maximumTrackTintColor={theme.inactive}
             thumbTintColor={theme.primary}
+            step={0}
             onSlidingComplete={(value) =>
               runPlaybackAction(() => TrackPlayer.seekTo(value))
             }
           />
           <View style={styles.timeLabels}>
-            <Text style={[styles.time, { color: theme.textSecondary }]}>
+            <Text
+              numberOfLines={1}
+              style={[styles.time, styles.elapsedTime, { color: theme.textSecondary }]}
+            >
               {formatDuration(progress.position)}
             </Text>
-            <Text style={[styles.time, { color: theme.textSecondary }]}>
+            <Text
+              numberOfLines={1}
+              style={[styles.time, styles.remainingTime, { color: theme.textSecondary }]}
+            >
               -{formatDuration(Math.max(progress.duration - progress.position, 0))}
             </Text>
           </View>
         </View>
 
-        <View style={styles.playbackOptions}>
+        <View style={styles.controls}>
           <RipplePressable
             accessibilityRole="button"
             accessibilityLabel={repeatLabel}
@@ -192,30 +220,10 @@ export default function NowPlayingScreen() {
                     ? 'repeat-once'
                     : 'repeat'
               }
-              size={24}
+              size={26}
               color={repeatMode === RepeatMode.Off ? theme.textSecondary : theme.primary}
             />
           </RipplePressable>
-          <RipplePressable
-            accessibilityRole="button"
-            accessibilityLabel={
-              shuffleEnabled
-                ? 'Désactiver la lecture aléatoire'
-                : 'Activer la lecture aléatoire'
-            }
-            accessibilityState={{ selected: shuffleEnabled }}
-            onPress={toggleShuffle}
-            style={styles.optionButton}
-          >
-            <MaterialCommunityIcons
-              name="shuffle-variant"
-              size={23}
-              color={shuffleEnabled ? theme.primary : theme.textSecondary}
-            />
-          </RipplePressable>
-        </View>
-
-        <View style={styles.controls}>
           <RipplePressable
             accessibilityRole="button"
             accessibilityLabel="Piste précédente"
@@ -249,27 +257,49 @@ export default function NowPlayingScreen() {
           >
             <Ionicons name="play-skip-forward" size={30} color={theme.text} />
           </RipplePressable>
+          <RipplePressable
+            accessibilityRole="button"
+            accessibilityLabel={
+              shuffleEnabled
+                ? 'Désactiver la lecture aléatoire'
+                : 'Activer la lecture aléatoire'
+            }
+            accessibilityState={{ selected: shuffleEnabled }}
+            onPress={toggleShuffle}
+            style={styles.optionButton}
+          >
+            <MaterialCommunityIcons
+              name="shuffle-variant"
+              size={26}
+              color={shuffleEnabled ? theme.primary : theme.textSecondary}
+            />
+          </RipplePressable>
         </View>
 
-        <View style={styles.volumeSection}>
-          <Ionicons name="volume-low" size={18} color={theme.textSecondary} />
-          <Slider
-            accessibilityLabel="Volume"
-            minimumValue={0}
-            maximumValue={1}
-            step={0.01}
-            value={volume}
-            minimumTrackTintColor={theme.primary}
-            maximumTrackTintColor={theme.backgroundSelected}
-            thumbTintColor={theme.primary}
-            onValueChange={setVolume}
-            onSlidingComplete={(value) =>
-              runPlaybackAction(() => TrackPlayer.setVolume(value))
-            }
-            style={styles.volumeSlider}
-          />
-          <Ionicons name="volume-high" size={18} color={theme.textSecondary} />
-        </View>
+        {volumeVisible ? (
+          <View style={styles.volumeSection}>
+            <Ionicons name="volume-low" size={20} color={theme.textSecondary} />
+            <Slider
+              accessibilityLabel="Volume"
+              minimumValue={0}
+              maximumValue={1}
+              value={volume}
+              minimumTrackTintColor={theme.primary}
+              maximumTrackTintColor={theme.inactive}
+              thumbTintColor={theme.primary}
+              step={0}
+              onValueChange={(value) =>
+                runPlaybackAction(() => TrackPlayer.setVolume(value))
+              }
+              onSlidingComplete={(value) => {
+                setVolume(value);
+                runPlaybackAction(() => TrackPlayer.setVolume(value));
+              }}
+              style={styles.volumeSlider}
+            />
+            <Ionicons name="volume-high" size={20} color={theme.textSecondary} />
+          </View>
+        ) : null}
 
         {!track ? (
           <Text style={[styles.noTrack, { color: theme.textSecondary }]}>
@@ -311,13 +341,13 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   contentInner: {
-    flexGrow: 1,
+    flexGrow: 0.5,
     justifyContent: 'center',
     paddingBottom: 20,
   },
   artworkContainer: {
     alignItems: 'center',
-    marginBottom: 18,
+    marginBottom: 26,
   },
   trackDetails: {
     flexDirection: 'row',
@@ -344,16 +374,23 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   progressSection: {
-    marginTop: 14,
+    marginTop: 50,
   },
   timeLabels: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginTop: -4,
+    paddingHorizontal: 16
   },
   time: {
     fontVariant: ['tabular-nums'],
     fontSize: 11,
+  },
+  elapsedTime: {
+    minWidth: 36,
+  },
+  remainingTime: {
+    minWidth: 44,
+    textAlign: 'right',
   },
   playbackOptions: {
     flexDirection: 'row',
@@ -362,18 +399,18 @@ const styles = StyleSheet.create({
   },
   optionButton: {
     width: 44,
-    height: 40,
+    height: 44,
     alignItems: 'center',
     justifyContent: 'center',
   },
   controls: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-evenly',
-    marginTop: 4,
+    justifyContent: 'space-around',
+    marginVertical: 16,
   },
   transportButton: {
-    width: 52,
+    width: 56,
     height: 56,
     alignItems: 'center',
     justifyContent: 'center',
@@ -392,7 +429,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    marginTop: 4,
+    marginTop: 12,
   },
   volumeSlider: {
     flex: 1,
