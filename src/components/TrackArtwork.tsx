@@ -47,6 +47,7 @@ export default function TrackArtwork({
       <Image
         source={imageSource ?? (fallback === 'track' ? UNKNOWN_TRACK : UNKNOWN_ARTIST)}
         contentFit="cover"
+        cachePolicy="memory-disk"
         style={StyleSheet.absoluteFill}
       />
     </View>

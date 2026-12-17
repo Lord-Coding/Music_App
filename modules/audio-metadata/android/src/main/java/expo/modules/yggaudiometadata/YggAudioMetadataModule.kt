@@ -7,7 +7,7 @@ import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import java.io.File
 import java.io.FileOutputStream
-import java.util.UUID
+import java.security.MessageDigest
 
 class YggAudioMetadataModule : Module() {
   override fun definition() = ModuleDefinition {
@@ -40,15 +40,20 @@ class YggAudioMetadataModule : Module() {
 
       retriever.embeddedPicture?.let { artwork ->
         try {
-          val directory = File(context.cacheDir, "track-artwork")
+          val directory = File(context.filesDir, "track-artwork")
           if (!directory.exists() && !directory.mkdirs()) {
             throw IllegalStateException("Impossible de créer le cache des pochettes.")
           }
 
           val extension = if (artwork.isPng()) "png" else "jpg"
-          val filename = "${UUID.nameUUIDFromBytes(uri.toByteArray())}.$extension"
+          val digest = MessageDigest.getInstance("SHA-256")
+            .digest(artwork)
+            .joinToString("") { "%02x".format(it) }
+          val filename = "$digest.$extension"
           val artworkFile = File(directory, filename)
-          FileOutputStream(artworkFile).use { output -> output.write(artwork) }
+          if (!artworkFile.exists()) {
+            FileOutputStream(artworkFile).use { output -> output.write(artwork) }
+          }
           result["artworkUrl"] = Uri.fromFile(artworkFile).toString()
         } catch (error: Exception) {
           result["artworkError"] = error.message ?: "Impossible d’enregistrer la pochette."

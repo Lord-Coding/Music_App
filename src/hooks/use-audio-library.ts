@@ -9,8 +9,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 import TrackPlayer, { Event, type MediaItem } from '@rntp/player';
 import { extractAudioMetadata } from '../../modules/audio-metadata/src/YggAudioMetadataModule';
+import {
+  readAudioMetadataCache,
+  writeAudioMetadataCache,
+  type CachedAudioMetadata,
+} from '@/services/library-storage';
 
-const SUPPORTED_AUDIO_FILE = /\.(mp3|mp4|flac)$/i;
+const SUPPORTED_AUDIO_FILE = /\.(mp3|mp4|flac|m4a)$/i;
 
 export type LibraryTrack = MediaItem & {
   mediaId: string;
@@ -19,6 +24,7 @@ export type LibraryTrack = MediaItem & {
   artist: string;
   albumTitle: string;
   duration: number;
+  modificationTime: number | null;
 };
 
 type LibraryStatus = 'loading' | 'ready' | 'permission' | 'unsupported';
@@ -87,28 +93,100 @@ export function useAudioLibrary(enabled = true) {
         .eq(AssetField.MEDIA_TYPE, MediaType.AUDIO)
         .exe();
       const infos = await Promise.all(assets.map((asset) => asset.getInfo()));
-      const supportedAudioInfos = infos.filter(
-        (info) =>
-          info.mediaType === MediaType.AUDIO &&
-          SUPPORTED_AUDIO_FILE.test(info.filename)
+      const audioInfos = infos.filter((info) => info.mediaType === MediaType.AUDIO);
+      const supportedAudioInfos = audioInfos.filter((info) =>
+        SUPPORTED_AUDIO_FILE.test(info.filename)
       );
-      const allTracks: LibraryTrack[] = supportedAudioInfos.map((info) => ({
-        mediaId: info.id,
-        url: info.uri,
-        title: getTitle(info.filename),
-        artist: 'Artiste inconnu',
-        albumTitle: 'Album inconnu',
-        duration: info.duration ?? 0,
-        mimeType: getMimeType(info.filename),
-      }));
+      let metadataCache: CachedAudioMetadata[] = [];
+      try {
+        metadataCache = readAudioMetadataCache();
+      } catch (cacheError) {
+        console.error('Impossible de lire le cache des pochettes audio.', cacheError);
+      }
+      const cachedMetadataById = new Map(
+        metadataCache.map((item) => [item.mediaId, item])
+      );
+      const metadataByUri = new Map<string, CachedAudioMetadata>();
+      const uncachedInfos = supportedAudioInfos.filter((info) => {
+        const cached = cachedMetadataById.get(info.id);
+        if (
+          !cached ||
+          cached.uri !== info.uri ||
+          cached.modificationTime !== info.modificationTime
+        ) {
+          return true;
+        }
+        metadataByUri.set(info.uri, cached);
+        return false;
+      });
+      const unsupportedExtensions = new Map<string, number>();
+      for (const info of audioInfos) {
+        if (SUPPORTED_AUDIO_FILE.test(info.filename)) continue;
+        const extension = info.filename.match(/\.([^.]+)$/)?.[1]?.toLowerCase();
+        const key = extension ? `.${extension}` : '(sans extension)';
+        unsupportedExtensions.set(key, (unsupportedExtensions.get(key) ?? 0) + 1);
+      }
+      const extensionSummary = [...unsupportedExtensions.entries()]
+        .sort(([first], [second]) => first.localeCompare(second))
+        .map(([extension, count]) => `${extension}: ${count}`)
+        .join(', ');
+      console.info(
+        `[Bibliothèque] ${audioInfos.length} résultat(s) audio MediaStore; ` +
+          `${supportedAudioInfos.length} morceau(s) retenu(s).` +
+          (extensionSummary ? ` Formats ignorés : ${extensionSummary}.` : '')
+      );
+      const allTracks: LibraryTrack[] = supportedAudioInfos.map((info) => {
+        const cached = metadataByUri.get(info.uri);
+        return {
+          mediaId: info.id,
+          url: info.uri,
+          title: cached?.title || getTitle(info.filename),
+          artist: cached?.artist || 'Artiste inconnu',
+          albumTitle: cached?.albumTitle || 'Album inconnu',
+          duration: info.duration ?? 0,
+          modificationTime: info.modificationTime,
+          ...(cached?.artworkUrl ? { artworkUrl: cached.artworkUrl } : {}),
+          mimeType: getMimeType(info.filename),
+        };
+      });
       setTracks(allTracks);
       setStatus('ready');
       libraryLoaded.current = true;
 
-      const metadata = await extractAudioMetadata(
-        supportedAudioInfos.map((info) => info.uri)
+      const metadata = uncachedInfos.length
+        ? await extractAudioMetadata(uncachedInfos.map((info) => info.uri))
+        : [];
+      const extractedMetadataByUri = new Map(
+        metadata.map((item) => [item.uri, item])
       );
-      const metadataByUri = new Map(metadata.map((item) => [item.uri, item]));
+      for (const info of uncachedInfos) {
+        const extracted = extractedMetadataByUri.get(info.uri);
+        metadataByUri.set(info.uri, {
+          mediaId: info.id,
+          uri: info.uri,
+          modificationTime: info.modificationTime,
+          ...(extracted?.title ? { title: extracted.title } : {}),
+          ...(extracted?.artist ? { artist: extracted.artist } : {}),
+          ...(extracted?.albumTitle ? { albumTitle: extracted.albumTitle } : {}),
+          ...(extracted?.artworkUrl ? { artworkUrl: extracted.artworkUrl } : {}),
+          ...(extracted?.metadataError
+            ? { metadataError: extracted.metadataError }
+            : {}),
+          ...(extracted?.artworkError
+            ? { artworkError: extracted.artworkError }
+            : {}),
+        });
+      }
+      try {
+        writeAudioMetadataCache(
+          supportedAudioInfos.flatMap((info) => {
+            const cached = metadataByUri.get(info.uri);
+            return cached ? [cached] : [];
+          })
+        );
+      } catch (cacheError) {
+        console.error('Impossible d’enregistrer le cache des pochettes audio.', cacheError);
+      }
       const metadataFailures = metadata.filter(
         (item) => item.metadataError || item.artworkError
       );
@@ -119,19 +197,17 @@ export function useAudioLibrary(enabled = true) {
         );
       }
 
-      setTracks((current) =>
-        current.map((track) => {
-          const trackMetadata = metadataByUri.get(track.url);
-          if (!trackMetadata) return track;
-          return {
-            ...track,
-            title: trackMetadata.title || track.title,
-            artist: trackMetadata.artist || track.artist,
-            albumTitle: trackMetadata.albumTitle || track.albumTitle,
-            artworkUrl: trackMetadata.artworkUrl ?? track.artworkUrl,
-          };
-        })
-      );
+      setTracks((current) => current.map((track) => {
+        const trackMetadata = metadataByUri.get(track.url);
+        if (!trackMetadata) return track;
+        return {
+          ...track,
+          title: trackMetadata.title || track.title,
+          artist: trackMetadata.artist || track.artist,
+          albumTitle: trackMetadata.albumTitle || track.albumTitle,
+          artworkUrl: trackMetadata.artworkUrl ?? track.artworkUrl,
+        };
+      }));
     } catch (loadError) {
       setError(getErrorMessage(loadError));
       setStatus('ready');

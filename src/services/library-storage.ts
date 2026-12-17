@@ -32,9 +32,22 @@ export type SavedPlaybackSession = {
   shuffle: boolean;
 };
 
+export type CachedAudioMetadata = {
+  mediaId: string;
+  uri: string;
+  modificationTime: number | null;
+  title?: string;
+  artist?: string;
+  albumTitle?: string;
+  artworkUrl?: string;
+  metadataError?: string;
+  artworkError?: string;
+};
+
 const storage = createMMKV({ id: 'ygg-beat-storage' });
 const LIBRARY_DATA_KEY = 'library-data-v1';
 const PLAYBACK_SESSION_KEY = 'playback-session-v1';
+const AUDIO_METADATA_CACHE_KEY = 'audio-metadata-cache-v1';
 const EMPTY_LIBRARY_DATA: LibraryData = { favorites: [], playlists: [] };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -113,6 +126,38 @@ export function readLibraryData(): LibraryData {
 
 export function writeLibraryData(data: LibraryData) {
   storage.set(LIBRARY_DATA_KEY, JSON.stringify(data));
+}
+
+export function readAudioMetadataCache(): CachedAudioMetadata[] {
+  const raw = storage.getString(AUDIO_METADATA_CACHE_KEY);
+  if (raw === undefined) return [];
+
+  const value: unknown = JSON.parse(raw);
+  if (
+    !Array.isArray(value) ||
+    !value.every(
+      (item) =>
+        isRecord(item) &&
+        typeof item.mediaId === 'string' &&
+        typeof item.uri === 'string' &&
+        (item.modificationTime === null ||
+          typeof item.modificationTime === 'number') &&
+        (item.title === undefined || typeof item.title === 'string') &&
+        (item.artist === undefined || typeof item.artist === 'string') &&
+        (item.albumTitle === undefined || typeof item.albumTitle === 'string') &&
+        (item.artworkUrl === undefined || typeof item.artworkUrl === 'string') &&
+        (item.metadataError === undefined ||
+          typeof item.metadataError === 'string') &&
+        (item.artworkError === undefined || typeof item.artworkError === 'string')
+    )
+  ) {
+    throw new Error('Le cache local des métadonnées audio est invalide.');
+  }
+  return value;
+}
+
+export function writeAudioMetadataCache(metadata: CachedAudioMetadata[]) {
+  storage.set(AUDIO_METADATA_CACHE_KEY, JSON.stringify(metadata));
 }
 
 function getMediaUrl(url: MediaUrl | undefined) {
