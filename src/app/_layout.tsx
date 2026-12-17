@@ -44,7 +44,7 @@ const RootNavigation = () => {
           options={{
             presentation: 'formSheet',
             animation: 'slide_from_bottom',
-            sheetAllowedDetents: [0.85],
+            sheetAllowedDetents: [0.9],
             sheetInitialDetentIndex: 0,
             sheetGrabberVisible: true,
             sheetCornerRadius: 24,

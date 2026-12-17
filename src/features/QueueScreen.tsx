@@ -82,10 +82,9 @@ export default function QueueScreen() {
 
   return (
     <ScreenContainer>
-      <AppHeader title="File d’attente" />
       <View style={styles.summary}>
         <View>
-          <Text style={[styles.title, { color: theme.text }]}>À suivre</Text>
+          <AppHeader title="File d’attente" />
           <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
             {queue.length} morceau{queue.length === 1 ? '' : 'x'}
           </Text>
@@ -158,7 +157,7 @@ export default function QueueScreen() {
                 onPress={() => removeTrack(index)}
                 style={styles.removeButton}
               >
-                <Ionicons name="close-circle-outline" size={21} color={theme.textSecondary} />
+                <Ionicons name="close-circle-outline" size={21} color={theme.danger} />
               </RipplePressable>
             </View>
           );
@@ -217,7 +216,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     borderRadius: 14,
-    paddingHorizontal: 8,
   },
   rowTrack: {
     flex: 1,
