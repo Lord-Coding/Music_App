@@ -35,7 +35,7 @@ export function registerPlaybackSession() {
       PlayerCommand.Previous,
       PlayerCommand.Seek,
     ],
-    handling: 'js',
+    handling: 'native',
   });
 
   if (savedSession?.queue.length) {
@@ -93,17 +93,5 @@ export function registerPlaybackSession() {
   TrackPlayer.addEventListener(Event.IsPlayingChanged, () => persistSession());
   TrackPlayer.addEventListener(Event.PlaybackProgressUpdated, ({ position }) =>
     persistSession(position)
-  );
-
-  TrackPlayer.addEventListener(Event.RemotePlay, () => TrackPlayer.play());
-  TrackPlayer.addEventListener(Event.RemotePause, () => TrackPlayer.pause());
-  TrackPlayer.addEventListener(Event.RemoteNext, () =>
-    TrackPlayer.skipToNext()
-  );
-  TrackPlayer.addEventListener(Event.RemotePrevious, () =>
-    TrackPlayer.skipToPrevious()
-  );
-  TrackPlayer.addEventListener(Event.RemoteSeek, ({ position }) =>
-    TrackPlayer.seekTo(position)
   );
 }
