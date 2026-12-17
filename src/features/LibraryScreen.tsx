@@ -14,7 +14,6 @@ import {
 } from 'react-native';
 
 import AppHeader from '@/components/AppHeader';
-import CategorySelector, { type MusicFilter } from '@/components/CategorySelector';
 import { RipplePressable } from '@/components/RipplePressable';
 import ScreenContainer from '@/components/ScreenContainer';
 import SearchBar from '@/components/SearchBar';
@@ -24,30 +23,60 @@ import { useAudioLibrary, type LibraryTrack } from '@/hooks/use-audio-library';
 import { useTheme } from '@/hooks/use-theme';
 import { getPlaybackErrorMessage } from '@/utils/music';
 
+type TrackSortMode = 'arrival' | 'alphabetical' | 'modified';
+
+const SORT_MODES: TrackSortMode[] = ['arrival', 'alphabetical', 'modified'];
+const SORT_LABELS: Record<TrackSortMode, string> = {
+  arrival: 'Ordre d’arrivée',
+  alphabetical: 'Ordre alphabétique',
+  modified: 'Modification récente',
+};
+
 export default function LibraryScreen() {
   const theme = useTheme();
   const library = useAudioLibrary();
   const libraryData = useLibraryData();
   const [searchVisible, setSearchVisible] = useState(false);
   const [search, setSearch] = useState('');
-  const [filter, setFilter] = useState<MusicFilter>('all');
   const [trackForPlaylist, setTrackForPlaylist] = useState<LibraryTrack | null>(null);
+  const [sortMode, setSortMode] = useState<TrackSortMode>('arrival');
 
+  const sortedTracks = useMemo(() => {
+    const sorted = [...library.tracks];
+    if (sortMode === 'alphabetical') {
+      sorted.sort((first, second) =>
+        first.title.localeCompare(second.title, 'fr', {
+          numeric: true,
+          sensitivity: 'base',
+        })
+      );
+    } else if (sortMode === 'modified') {
+      sorted.sort((first, second) => {
+        if (first.modificationTime === null) {
+          return second.modificationTime === null ? 0 : 1;
+        }
+        if (second.modificationTime === null) return -1;
+        return second.modificationTime - first.modificationTime;
+      });
+    }
+    return sorted;
+  }, [library.tracks, sortMode]);
   const filteredTracks = useMemo(() => {
     const normalizedSearch = search.trim().toLocaleLowerCase();
-    return library.tracks.filter((track) => {
+    return sortedTracks.filter((track) => {
       const matchesSearch =
         !normalizedSearch ||
         `${track.title} ${track.artist} ${track.albumTitle}`
           .toLocaleLowerCase()
           .includes(normalizedSearch);
-      const matchesDuration =
-        filter === 'all' ||
-        (filter === 'short' && track.duration < 300) ||
-        (filter === 'long' && track.duration >= 300);
-      return matchesSearch && matchesDuration;
+      return matchesSearch;
     });
-  }, [filter, library.tracks, search]);
+  }, [sortedTracks, search]);
+
+  const cycleSortMode = () => {
+    const nextIndex = (SORT_MODES.indexOf(sortMode) + 1) % SORT_MODES.length;
+    setSortMode(SORT_MODES[nextIndex]);
+  };
 
   const playTracks = (startIndex: number) => {
     try {
@@ -139,26 +168,36 @@ export default function LibraryScreen() {
         </View>
       </View>
 
-      <View style={styles.filterSection}>
-        <CategorySelector selected={filter} onSelect={setFilter} />
-      </View>
-
       <View style={styles.sectionHeading}>
-        <View style={styles.headingCopy}>
-          <Text style={[styles.sectionTitle, { color: theme.text }]}>Morceaux</Text>
-          <Text style={[styles.sectionCount, { color: theme.textSecondary }]}>
-            {filteredTracks.length} disponible{filteredTracks.length === 1 ? '' : 's'}
-          </Text>
+        <View style={{flexDirection: 'row', alignItems: 'center', gap: 8}}>
+          {filteredTracks.length > 0 ? (
+            <RipplePressable
+              accessibilityRole="button"
+              accessibilityLabel="Lire un morceau au hasard"
+              onPress={() => playTracks(Math.floor(Math.random() * filteredTracks.length))}
+              style={[styles.shuffleButton, { backgroundColor: theme.primary }]}
+            >
+              <Ionicons name="shuffle" size={20} color={theme.white} />
+              <Text style={[styles.shuffleLabel, { color: theme.white }]}>Aléatoire</Text>
+            </RipplePressable>
+          ) : null}
+          <View style={styles.headingCopy}>
+            <Text style={[styles.sectionTitle, { color: theme.text }]}>Morceaux</Text>
+            <Text style={[styles.sortMode, { color: theme.textSecondary }]}>
+              {SORT_LABELS[sortMode]}
+            </Text>
+          </View>
         </View>
         {filteredTracks.length > 0 ? (
           <RipplePressable
             accessibilityRole="button"
-            accessibilityLabel="Lire un morceau au hasard"
-            onPress={() => playTracks(Math.floor(Math.random() * filteredTracks.length))}
-            style={[styles.shuffleButton, { backgroundColor: theme.primary }]}
+            accessibilityLabel={`Trier les morceaux : ${SORT_LABELS[sortMode]}`}
+            accessibilityHint={`Appuyez pour passer au tri suivant : ${SORT_LABELS[SORT_MODES[(SORT_MODES.indexOf(sortMode) + 1) % SORT_MODES.length]]}.`}
+            accessibilityState={{ selected: sortMode !== 'arrival' }}
+            onPress={cycleSortMode}
+            style={{paddingVertical: 8, paddingHorizontal: 8}}
           >
-            <Ionicons name="shuffle" size={20} color={theme.white} />
-            <Text numberOfLines={1} style={[styles.shuffleLabel, { color: theme.white }]}>Aléatoire</Text>
+            <Ionicons name="swap-vertical" size={20} color={theme.text} />
           </RipplePressable>
         ) : null}
       </View>
@@ -395,9 +434,6 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     transform: [{ rotate: '8deg' }],
   },
-  filterSection: {
-    marginTop: 22,
-  },
   sectionHeading: {
     minHeight: 62,
     flexDirection: 'row',
@@ -411,6 +447,9 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 19,
     fontWeight: '800',
+  },
+  sortMode: {
+    fontSize: 10,
   },
   sectionCount: {
     fontSize: 11,
